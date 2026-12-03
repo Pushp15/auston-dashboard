@@ -318,22 +318,8 @@ with col_s1:
     sales_eng_data = []
     for eng in (engineers_sorted if engineers_sorted else ["NO ENGINEERS FOUND"]):
         df_eng = df_enquiries_f[df_enquiries_f['ENGINEER'].astype(str).str.strip().str.upper() == eng] if 'ENGINEER' in df_enquiries_f.columns else pd.DataFrame()
-        if not df_eng.empty and 'PRODUCT' in df_eng.columns:
-            prod_list = sorted({
-                str(p).strip().upper()
-                for p in df_eng['PRODUCT'].dropna()
-                if str(p).strip().upper() not in ['', 'NONE', 'NAN']
-            })
-            prod_entries = []
-            for p in prod_list:
-                df_eng_prod = df_eng[df_eng['PRODUCT'].astype(str).str.strip().str.upper() == p]
-                ep_won = int(get_outcome_counts(df_eng_prod, 'WON').sum())
-                ep_lost = int(get_outcome_counts(df_eng_prod, 'LOST').sum())
-                prod_entries.append(f"{p} (Won: {ep_won}, Lost: {ep_lost})")
-            e_products = ", ".join(prod_entries) if prod_entries else "-"
-        else:
-            e_products = "-"
         eng_statuses = get_status_series(df_eng)
+        e_discussion = int((eng_statuses == 'DISCUSSION').sum()) if not df_eng.empty else 0
         if not df_eng.empty and 'EXPECTED ORDER' in df_eng.columns:
             e_exp = len(df_eng[df_eng['EXPECTED ORDER'].astype(str).str.strip().str.upper() == 'YES'])
         else:
@@ -346,7 +332,7 @@ with col_s1:
 
         sales_eng_data.append({
             "ENGINEER": eng,
-            "PRODUCTS": e_products,
+            "DISCUSSION": e_discussion,
             "EXPECTED ORDER / QUOTATION STATUS": f"Exp: {e_exp} / Quotes: {e_quotes}"
         })
     st.dataframe(pd.DataFrame(sales_eng_data), width="stretch", hide_index=True)
