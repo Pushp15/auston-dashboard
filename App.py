@@ -345,8 +345,11 @@ with col_s1:
         df_eng = df_enquiries_f[df_enquiries_f['ENGINEER'].astype(str).str.strip().str.upper() == eng] if 'ENGINEER' in df_enquiries_f.columns else pd.DataFrame()
         row_entry = {"ENGINEER": eng}
         for prod in matrix_products:
-            row_entry[prod] = len(df_eng[df_eng['PRODUCT'].astype(str).str.strip().str.upper() == prod]) if not df_eng.empty and 'PRODUCT' in df_eng.columns else 0
-        row_entry["WON"] = int(get_outcome_counts(df_eng, 'WON').sum()) if not df_eng.empty else 0
+            if not df_eng.empty and 'PRODUCT' in df_eng.columns:
+                df_eng_prod = df_eng[df_eng['PRODUCT'].astype(str).str.strip().str.upper() == prod]
+                row_entry[prod] = int(get_outcome_counts(df_eng_prod, 'WON').sum()) if not df_eng_prod.empty else 0
+            else:
+                row_entry[prod] = 0
         prod_sales_data.append(row_entry)
     st.dataframe(pd.DataFrame(prod_sales_data), width="stretch", hide_index=True)
 
