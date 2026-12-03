@@ -350,7 +350,8 @@ with col_s1:
         })
     st.dataframe(pd.DataFrame(sales_eng_data), width="stretch", hide_index=True)
 
-    st.subheader("📦 PRODUCT SALES DISTRIBUTION")
+    st.subheader("📦 PRODUCT SALES DISTRIBUTION (WON ORDERS)")
+    st.caption("COUNT OF WON ORDERS PER ENGINEER & PRODUCT")
     base_products = ["IMM", "ROBOT", "SPRUE PICKER"]
     matrix_products = base_products + [p for p in products_sorted if p not in base_products]
     prod_sales_data = []
