@@ -338,38 +338,16 @@ with col_s1:
     st.dataframe(pd.DataFrame(sales_eng_data), width="stretch", hide_index=True)
 
     st.subheader("📦 PRODUCT SALES DISTRIBUTION")
+    base_products = ["IMM", "ROBOT", "SPRUE PICKER"]
+    matrix_products = base_products + [p for p in products_sorted if p not in base_products]
     prod_sales_data = []
-    for prod in products_sorted:
-        df_prod = df_enquiries_f[df_enquiries_f['PRODUCT'].astype(str).str.strip().str.upper() == prod] if 'PRODUCT' in df_enquiries_f.columns else pd.DataFrame()
-        if df_prod.empty:
-            continue
-        eng_list = sorted({
-            str(e).strip().upper()
-            for e in df_prod['ENGINEER'].dropna()
-            if str(e).strip().upper() not in ['', 'NONE', 'NAN']
-        }) if 'ENGINEER' in df_prod.columns else []
-        if eng_list:
-            for eng in eng_list:
-                df_prod_eng = df_prod[df_prod['ENGINEER'].astype(str).str.strip().str.upper() == eng]
-                p_won = int(get_outcome_counts(df_prod_eng, 'WON').sum())
-                p_lost = int(get_outcome_counts(df_prod_eng, 'LOST').sum())
-                prod_sales_data.append({
-                    "PRODUCT": prod,
-                    "ENGINEER": eng,
-                    "WON": p_won,
-                    "LOST": p_lost
-                })
-        else:
-            p_won = int(get_outcome_counts(df_prod, 'WON').sum())
-            p_lost = int(get_outcome_counts(df_prod, 'LOST').sum())
-            prod_sales_data.append({
-                "PRODUCT": prod,
-                "ENGINEER": "-",
-                "WON": p_won,
-                "LOST": p_lost
-            })
-    if not prod_sales_data:
-        prod_sales_data.append({"PRODUCT": "NO PRODUCTS FOUND", "ENGINEER": "-", "WON": 0, "LOST": 0})
+    for eng in (engineers_sorted if engineers_sorted else ["NO ENGINEERS FOUND"]):
+        df_eng = df_enquiries_f[df_enquiries_f['ENGINEER'].astype(str).str.strip().str.upper() == eng] if 'ENGINEER' in df_enquiries_f.columns else pd.DataFrame()
+        row_entry = {"ENGINEER": eng}
+        for prod in matrix_products:
+            row_entry[prod] = len(df_eng[df_eng['PRODUCT'].astype(str).str.strip().str.upper() == prod]) if not df_eng.empty and 'PRODUCT' in df_eng.columns else 0
+        row_entry["WON"] = int(get_outcome_counts(df_eng, 'WON').sum()) if not df_eng.empty else 0
+        prod_sales_data.append(row_entry)
     st.dataframe(pd.DataFrame(prod_sales_data), width="stretch", hide_index=True)
 
 with col_s2:
