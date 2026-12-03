@@ -270,12 +270,20 @@ with col_s1:
     prod_sales_data = []
     for prod in (products_sorted if products_sorted else ["NO PRODUCTS FOUND"]):
         df_prod = df_enquiries_f[df_enquiries_f['PRODUCT'].astype(str).str.strip().str.upper() == prod] if 'PRODUCT' in df_enquiries_f.columns else pd.DataFrame()
-        p_enq = len(df_prod)
+        if not df_prod.empty and 'ENGINEER' in df_prod.columns:
+            eng_list = sorted({
+                str(e).strip().upper()
+                for e in df_prod['ENGINEER'].dropna()
+                if str(e).strip().upper() not in ['', 'NONE', 'NAN']
+            })
+            p_eng = ", ".join(eng_list) if eng_list else "-"
+        else:
+            p_eng = "-"
         p_won = len(df_prod[df_prod['ENQUIRY STATUS'].astype(str).str.strip().str.upper() == 'WON']) if not df_prod.empty and 'ENQUIRY STATUS' in df_prod.columns else 0
         p_lost = len(df_prod[df_prod['ENQUIRY STATUS'].astype(str).str.strip().str.upper() == 'LOST']) if not df_prod.empty and 'ENQUIRY STATUS' in df_prod.columns else 0
         prod_sales_data.append({
             "PRODUCT": prod,
-            "ENQUIRIES": p_enq,
+            "ENGINEER": p_eng,
             "WON": p_won,
             "LOST": p_lost
         })
