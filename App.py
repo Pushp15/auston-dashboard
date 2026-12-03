@@ -357,6 +357,35 @@ st.markdown("---")
 st.subheader("📋 RECENT ENQUIRIES & FOLLOW-UP TRACKER")
 if not df_enquiries_f.empty:
     df_display = df_enquiries_f.copy()
+
+    # Remove unwanted columns from tracker view
+    cols_to_drop = [c for c in ["CONTACT", "ENQUIRY DETAILS"] if c in df_display.columns]
+    if cols_to_drop:
+        df_display = df_display.drop(columns=cols_to_drop)
+
+    # Normalize or add PO-STATUS column (PENDING / RECEIVED)
+    if "PO STATUS" in df_display.columns and "PO-STATUS" not in df_display.columns:
+        df_display = df_display.rename(columns={"PO STATUS": "PO-STATUS"})
+
+    def derive_po_status(row):
+        enq_status = str(row.get("ENQUIRY STATUS", "") or "").strip().upper()
+        if enq_status in ["", "NONE", "NAN"]:
+            return None
+        return "RECEIVED" if enq_status == "WON" else "PENDING"
+
+    if "PO-STATUS" in df_display.columns:
+        df_display["PO-STATUS"] = df_display.apply(
+            lambda r: str(r["PO-STATUS"]).strip().upper()
+            if pd.notna(r["PO-STATUS"]) and str(r["PO-STATUS"]).strip().upper() not in ["", "NONE", "NAN"]
+            else derive_po_status(r),
+            axis=1
+        )
+    else:
+        po_values = df_display.apply(derive_po_status, axis=1)
+        insert_after = next((c for c in ["EXPECTED ORDER", "QUOTATION STATUS", "ENQUIRY STATUS"] if c in df_display.columns), None)
+        insert_idx = df_display.columns.get_loc(insert_after) + 1 if insert_after else len(df_display.columns)
+        df_display.insert(insert_idx, "PO-STATUS", po_values)
+
     date_column_config = {}
     for col in df_display.columns:
         if pd.api.types.is_datetime64_any_dtype(df_display[col]):
