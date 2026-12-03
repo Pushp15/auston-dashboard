@@ -395,25 +395,18 @@ if not df_enquiries_f.empty:
     if cols_to_drop:
         df_display = df_display.drop(columns=cols_to_drop)
 
-    # Normalize or add PO-STATUS column (PENDING / RECEIVED)
+    # Use PO-STATUS directly from sheet when present; only derive if column is absent
     if "PO STATUS" in df_display.columns and "PO-STATUS" not in df_display.columns:
         df_display = df_display.rename(columns={"PO STATUS": "PO-STATUS"})
 
-    def derive_po_status(row):
-        raw_status = row.get("STATUS") if "STATUS" in df_display.columns else row.get("ENQUIRY STATUS")
-        enq_status = str(raw_status or "").strip().upper()
-        if enq_status in ["", "NONE", "NAN"]:
-            return None
-        return "RECEIVED" if enq_status == "WON" else "PENDING"
+    if "PO-STATUS" not in df_display.columns:
+        def derive_po_status(row):
+            raw_status = row.get("STATUS") if "STATUS" in df_display.columns else row.get("ENQUIRY STATUS")
+            enq_status = str(raw_status or "").strip().upper()
+            if enq_status in ["", "NONE", "NAN"]:
+                return None
+            return "RECEIVED" if enq_status == "WON" else "PENDING"
 
-    if "PO-STATUS" in df_display.columns:
-        df_display["PO-STATUS"] = df_display.apply(
-            lambda r: str(r["PO-STATUS"]).strip().upper()
-            if pd.notna(r["PO-STATUS"]) and str(r["PO-STATUS"]).strip().upper() not in ["", "NONE", "NAN"]
-            else derive_po_status(r),
-            axis=1
-        )
-    else:
         po_values = df_display.apply(derive_po_status, axis=1)
         insert_after = next((c for c in ["EXPECTED ORDER", "QUOTATION STATUS", "STATUS", "ENQUIRY STATUS"] if c in df_display.columns), None)
         insert_idx = df_display.columns.get_loc(insert_after) + 1 if insert_after else len(df_display.columns)
