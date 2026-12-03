@@ -252,14 +252,44 @@ def get_status_series(df: pd.DataFrame) -> pd.Series:
     return df[col].fillna("").astype(str).str.strip().str.upper()
 
 
+def get_outcome_counts(df: pd.DataFrame, outcome_col: str) -> pd.Series:
+    """Compute per-row WON/LOST counts from sheet WON/LOST column with STATUS fallback."""
+    if df.empty:
+        return pd.Series(dtype="int64")
+
+    status_series = get_status_series(df)
+    target = outcome_col.strip().upper()
+    if target not in df.columns:
+        return (status_series == target).astype(int)
+
+    values = []
+    for idx, val in df[target].items():
+        if pd.isna(val) or str(val).strip().upper() in ["", "NONE", "NAN"]:
+            values.append(1 if status_series.loc[idx] == target else 0)
+            continue
+        text = str(val).strip().upper()
+        try:
+            values.append(max(0, int(float(text))))
+        except ValueError:
+            values.append(0 if text in ["NO", "N", "FALSE", "-"] else 1)
+    return pd.Series(values, index=df.index, dtype="int64")
+
+
 # SALES KPIS
 kpi1, kpi2, kpi3, kpi4, kpi5 = st.columns(5)
 
 has_status_col = any(c in df_enquiries_f.columns for c in ["STATUS", "ENQUIRY STATUS"])
 statuses_all = get_status_series(df_enquiries_f)
+won_all = get_outcome_counts(df_enquiries_f, "WON")
+lost_all = get_outcome_counts(df_enquiries_f, "LOST")
 
 tot_enq = len(df_enquiries_f) if not df_enquiries_f.empty else 0
-open_enq = int((~statuses_all.isin(["", "NONE", "NAN", "WON", "LOST"])).sum()) if not df_enquiries_f.empty and has_status_col else 0
+if not df_enquiries_f.empty and (has_status_col or "WON" in df_enquiries_f.columns or "LOST" in df_enquiries_f.columns):
+    is_closed = statuses_all.isin(["WON", "LOST"]) | (won_all > 0) | (lost_all > 0)
+    has_any_info = (~statuses_all.isin(["", "NONE", "NAN"])) | (won_all > 0) | (lost_all > 0)
+    open_enq = int((has_any_info & (~is_closed)).sum())
+else:
+    open_enq = 0
 if not df_enquiries_f.empty and "QUOTATION STATUS" in df_enquiries_f.columns:
     quotes_sent = len(df_enquiries_f[df_enquiries_f["QUOTATION STATUS"].astype(str).str.strip().str.upper().isin(["SUBMITTED", "ACCEPTED", "REVISED"])])
 else:
@@ -297,9 +327,8 @@ with col_s1:
             prod_entries = []
             for p in prod_list:
                 df_eng_prod = df_eng[df_eng['PRODUCT'].astype(str).str.strip().str.upper() == p]
-                ep_statuses = get_status_series(df_eng_prod)
-                ep_won = int((ep_statuses == 'WON').sum())
-                ep_lost = int((ep_statuses == 'LOST').sum())
+                ep_won = int(get_outcome_counts(df_eng_prod, 'WON').sum())
+                ep_lost = int(get_outcome_counts(df_eng_prod, 'LOST').sum())
                 prod_entries.append(f"{p} (Won: {ep_won}, Lost: {ep_lost})")
             e_products = ", ".join(prod_entries) if prod_entries else "-"
         else:
@@ -336,9 +365,8 @@ with col_s1:
         if eng_list:
             for eng in eng_list:
                 df_prod_eng = df_prod[df_prod['ENGINEER'].astype(str).str.strip().str.upper() == eng]
-                pe_statuses = get_status_series(df_prod_eng)
-                p_won = int((pe_statuses == 'WON').sum())
-                p_lost = int((pe_statuses == 'LOST').sum())
+                p_won = int(get_outcome_counts(df_prod_eng, 'WON').sum())
+                p_lost = int(get_outcome_counts(df_prod_eng, 'LOST').sum())
                 prod_sales_data.append({
                     "PRODUCT": prod,
                     "ENGINEER": eng,
@@ -346,9 +374,8 @@ with col_s1:
                     "LOST": p_lost
                 })
         else:
-            p_statuses = get_status_series(df_prod)
-            p_won = int((p_statuses == 'WON').sum())
-            p_lost = int((p_statuses == 'LOST').sum())
+            p_won = int(get_outcome_counts(df_prod, 'WON').sum())
+            p_lost = int(get_outcome_counts(df_prod, 'LOST').sum())
             prod_sales_data.append({
                 "PRODUCT": prod,
                 "ENGINEER": "-",
@@ -363,8 +390,8 @@ with col_s2:
     st.subheader("📊 SALES UPDATE")
     stages = ["NEW", "DISCUSSION", "QUOTATION / EXPECTED ORDER", "WON", "LOST"]
     p_counts = {stage: 0 for stage in stages}
-    if has_status_col and not df_enquiries_f.empty:
-        counts = statuses_all.value_counts()
+    if not df_enquiries_f.empty:
+        counts = statuses_all.value_counts() if has_status_col else pd.Series(dtype="int64")
         p_counts["NEW"] = int(counts.get("NEW", 0))
         p_counts["DISCUSSION"] = int(counts.get("DISCUSSION", 0))
         p_counts["QUOTATION / EXPECTED ORDER"] = int(
@@ -373,8 +400,8 @@ with col_s2:
             + counts.get("QUOTATION / EXPECTED ORDER", 0)
             + counts.get("QUOTATION/EXPECTED ORDER", 0)
         )
-        p_counts["WON"] = int(counts.get("WON", 0))
-        p_counts["LOST"] = int(counts.get("LOST", 0))
+        p_counts["WON"] = int(won_all.sum())
+        p_counts["LOST"] = int(lost_all.sum())
 
     df_p = pd.DataFrame(list(p_counts.items()), columns=["STAGE", "COUNT"])
     y_max = max(int(df_p["COUNT"].max()), 1) + 1
@@ -440,6 +467,10 @@ if not df_enquiries_f.empty:
         if pd.api.types.is_datetime64_any_dtype(df_display[col]):
             df_display[col] = df_display[col].dt.date.where(df_display[col].notna(), None)
             date_column_config[col] = st.column_config.DateColumn(col, format="DD-MMM-YYYY")
+        elif col in ["WON", "LOST"] and pd.api.types.is_float_dtype(df_display[col]):
+            non_null = df_display[col].dropna()
+            if non_null.empty or (non_null % 1 == 0).all():
+                df_display[col] = df_display[col].astype("Int64")
     st.dataframe(df_display, width="stretch", hide_index=True, column_config=date_column_config)
 else:
     st.info("NO ENQUIRY DATA AVAILABLE.")
