@@ -126,9 +126,9 @@ def load_data(sheet_name: str) -> pd.DataFrame:
                 df[col] = df[col].astype(str).str.strip()
                 df[col] = df[col].replace({'nan': None, 'None': None, '': None})
 
-        # Parse date columns
+        # Parse date columns (exclude text remarks columns)
         for col in df.columns:
-            if "DATE" in col or "FOLLOW-UP" in col:
+            if ("DATE" in col or "FOLLOW-UP" in col) and "REMARKS" not in col:
                 df[col] = pd.to_datetime(df[col], format='mixed', errors='coerce')
 
         return df
@@ -356,6 +356,12 @@ st.markdown("---")
 
 st.subheader("📋 RECENT ENQUIRIES & FOLLOW-UP TRACKER")
 if not df_enquiries_f.empty:
-    st.dataframe(df_enquiries_f, width="stretch", hide_index=True)
+    df_display = df_enquiries_f.copy()
+    date_column_config = {}
+    for col in df_display.columns:
+        if pd.api.types.is_datetime64_any_dtype(df_display[col]):
+            df_display[col] = df_display[col].dt.date.where(df_display[col].notna(), None)
+            date_column_config[col] = st.column_config.DateColumn(col, format="DD-MMM-YYYY")
+    st.dataframe(df_display, width="stretch", hide_index=True, column_config=date_column_config)
 else:
     st.info("NO ENQUIRY DATA AVAILABLE.")
