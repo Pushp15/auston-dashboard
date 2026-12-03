@@ -257,17 +257,28 @@ with col_s1:
 
 with col_s2:
     st.subheader("📊 SALES UPDATE")
-    stages = ["NEW", "CONTACTED", "DISCUSSION", "QUOTATION", "NEGOTIATION", "EXPECTED ORDER", "WON", "LOST"]
-    p_counts = {}
+    stages = ["NEW", "DISCUSSION", "QUOTATION / EXPECTED ORDER", "WON", "LOST"]
+    p_counts = {stage: 0 for stage in stages}
     if 'ENQUIRY STATUS' in df_enquiries_f.columns and not df_enquiries_f.empty:
-        counts = df_enquiries_f['ENQUIRY STATUS'].astype(str).str.upper().value_counts()
-        for stage in stages:
-            p_counts[stage] = counts.get(stage, 0)
-    else:
-        p_counts = {stage: 0 for stage in stages}
+        counts = df_enquiries_f['ENQUIRY STATUS'].astype(str).str.strip().str.upper().value_counts()
+        p_counts["NEW"] = int(counts.get("NEW", 0))
+        p_counts["DISCUSSION"] = int(counts.get("DISCUSSION", 0))
+        p_counts["QUOTATION / EXPECTED ORDER"] = int(
+            counts.get("QUOTATION", 0)
+            + counts.get("EXPECTED ORDER", 0)
+            + counts.get("QUOTATION / EXPECTED ORDER", 0)
+            + counts.get("QUOTATION/EXPECTED ORDER", 0)
+        )
+        p_counts["WON"] = int(counts.get("WON", 0))
+        p_counts["LOST"] = int(counts.get("LOST", 0))
 
     df_p = pd.DataFrame(list(p_counts.items()), columns=["STAGE", "COUNT"])
-    st.bar_chart(df_p.set_index("STAGE"))
+    chart = alt.Chart(df_p).mark_bar(cornerRadiusTopLeft=5, cornerRadiusTopRight=5, color="#4F46E5").encode(
+        x=alt.X("STAGE", sort=stages, axis=alt.Axis(title=None, labelAngle=-15, labelLimit=200)),
+        y=alt.Y("COUNT", axis=alt.Axis(title="COUNT", tickMinStep=1)),
+        tooltip=["STAGE", "COUNT"]
+    ).properties(height=360)
+    st.altair_chart(chart, width="stretch")
 
 st.markdown("---")
 
