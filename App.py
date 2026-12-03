@@ -145,6 +145,32 @@ if df_enquiries.empty:
     st.info("Please verify that your Google Sheet link sharing is set to 'Anyone with the link can view'.")
     st.stop()
 
+
+def add_product_id_column(df: pd.DataFrame) -> pd.DataFrame:
+    """Assign sequential PRODUCT IDs per product (e.g., IMM -> IMM1, ROBOT -> R1)."""
+    if df.empty or 'PRODUCT' not in df.columns or 'PRODUCT ID' in df.columns:
+        return df
+
+    df_out = df.copy()
+    counters = {}
+    product_ids = []
+
+    for val in df_out['PRODUCT']:
+        if pd.isna(val) or str(val).strip().upper() in ['', 'NONE', 'NAN']:
+            product_ids.append(None)
+            continue
+        clean_prod = str(val).strip().upper()
+        prefix = "R" if "ROBOT" in clean_prod else clean_prod
+        counters[prefix] = counters.get(prefix, 0) + 1
+        product_ids.append(f"{prefix}{counters[prefix]}")
+
+    prod_idx = df_out.columns.get_loc('PRODUCT') + 1
+    df_out.insert(prod_idx, 'PRODUCT ID', product_ids)
+    return df_out
+
+
+df_enquiries = add_product_id_column(df_enquiries)
+
 # DYNAMICALLY EXTRACT SALES ENGINEERS & PRODUCTS
 all_engineers = set()
 all_products = set()
