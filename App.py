@@ -377,11 +377,34 @@ with col_s2:
         p_counts["LOST"] = int(counts.get("LOST", 0))
 
     df_p = pd.DataFrame(list(p_counts.items()), columns=["STAGE", "COUNT"])
-    chart = alt.Chart(df_p).mark_bar(cornerRadiusTopLeft=5, cornerRadiusTopRight=5, color="#4F46E5").encode(
-        x=alt.X("STAGE", sort=stages, axis=alt.Axis(title=None, labelAngle=-15, labelLimit=200)),
-        y=alt.Y("COUNT", axis=alt.Axis(title="COUNT", tickMinStep=1)),
+    y_max = max(int(df_p["COUNT"].max()), 1) + 1
+    x_enc = alt.X(
+        "STAGE",
+        sort=stages,
+        axis=alt.Axis(
+            title=None,
+            labelAngle=0,
+            labelOverlap=False,
+            labelLimit=250,
+            labelExpr="datum.value == 'QUOTATION / EXPECTED ORDER' ? ['QUOTATION /', 'EXPECTED ORDER'] : datum.value"
+        )
+    )
+    y_enc = alt.Y(
+        "COUNT",
+        axis=alt.Axis(title="COUNT", tickMinStep=1),
+        scale=alt.Scale(domain=[0, y_max])
+    )
+    bars = alt.Chart(df_p).mark_bar(cornerRadiusTopLeft=5, cornerRadiusTopRight=5, color="#4F46E5").encode(
+        x=x_enc,
+        y=y_enc,
         tooltip=["STAGE", "COUNT"]
-    ).properties(height=360)
+    )
+    labels = alt.Chart(df_p).mark_text(dy=-8, fontWeight="bold", color="#0F172A").encode(
+        x=alt.X("STAGE", sort=stages),
+        y=alt.Y("COUNT", scale=alt.Scale(domain=[0, y_max])),
+        text="COUNT"
+    )
+    chart = (bars + labels).properties(height=360)
     st.altair_chart(chart, width="stretch")
 
 st.markdown("---")
