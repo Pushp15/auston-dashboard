@@ -249,7 +249,13 @@ with col_s1:
                 for p in df_eng['PRODUCT'].dropna()
                 if str(p).strip().upper() not in ['', 'NONE', 'NAN']
             })
-            e_products = ", ".join(prod_list) if prod_list else "-"
+            prod_entries = []
+            for p in prod_list:
+                df_eng_prod = df_eng[df_eng['PRODUCT'].astype(str).str.strip().str.upper() == p]
+                ep_won = len(df_eng_prod[df_eng_prod['ENQUIRY STATUS'].astype(str).str.strip().str.upper() == 'WON']) if 'ENQUIRY STATUS' in df_eng_prod.columns else 0
+                ep_lost = len(df_eng_prod[df_eng_prod['ENQUIRY STATUS'].astype(str).str.strip().str.upper() == 'LOST']) if 'ENQUIRY STATUS' in df_eng_prod.columns else 0
+                prod_entries.append(f"{p} (Won: {ep_won}, Lost: {ep_lost})")
+            e_products = ", ".join(prod_entries) if prod_entries else "-"
         else:
             e_products = "-"
         e_exp = len(df_eng[df_eng['EXPECTED ORDER'].astype(str).str.strip().str.upper() == 'YES']) if not df_eng.empty and 'EXPECTED ORDER' in df_eng.columns else 0
