@@ -235,24 +235,46 @@ kpi5.metric("OVERDUE FOLLOW-UPS", overdue_fu)
 
 st.markdown("---")
 
-col_s1, col_s2 = st.columns([1, 1])
+col_s1, col_s2 = st.columns([1.2, 1])
 
 with col_s1:
     st.subheader("👨‍🔧 SALES ENGINEER ACTIVITY")
     sales_eng_data = []
     for eng in (engineers_sorted if engineers_sorted else ["NO ENGINEERS FOUND"]):
-        e_enq = len(df_enquiries_f[df_enquiries_f['ENGINEER'].astype(str).str.strip().str.upper() == eng]) if 'ENGINEER' in df_enquiries_f.columns else 0
+        df_eng = df_enquiries_f[df_enquiries_f['ENGINEER'].astype(str).str.strip().str.upper() == eng] if 'ENGINEER' in df_enquiries_f.columns else pd.DataFrame()
+        e_enq = len(df_eng)
+        if not df_eng.empty and 'PRODUCT' in df_eng.columns:
+            prod_list = sorted({
+                str(p).strip().upper()
+                for p in df_eng['PRODUCT'].dropna()
+                if str(p).strip().upper() not in ['', 'NONE', 'NAN']
+            })
+            e_products = ", ".join(prod_list) if prod_list else "-"
+        else:
+            e_products = "-"
+        e_exp = len(df_eng[df_eng['EXPECTED ORDER'].astype(str).str.strip().str.upper() == 'YES']) if not df_eng.empty and 'EXPECTED ORDER' in df_eng.columns else 0
+        e_quotes = len(df_eng[df_eng['QUOTATION STATUS'].astype(str).str.strip().str.upper().isin(['SUBMITTED', 'ACCEPTED', 'REVISED'])]) if not df_eng.empty and 'QUOTATION STATUS' in df_eng.columns else 0
         sales_eng_data.append({
             "ENGINEER": eng,
-            "ENQUIRIES LOGGED": e_enq
+            "PRODUCTS": e_products,
+            "ENQUIRIES LOGGED": e_enq,
+            "EXPECTED ORDER / QUOTATION STATUS": f"Exp: {e_exp} / Quotes: {e_quotes}"
         })
     st.dataframe(pd.DataFrame(sales_eng_data), width="stretch", hide_index=True)
 
     st.subheader("📦 PRODUCT SALES DISTRIBUTION")
     prod_sales_data = []
     for prod in (products_sorted if products_sorted else ["NO PRODUCTS FOUND"]):
-        p_enq = len(df_enquiries_f[df_enquiries_f['PRODUCT'].astype(str).str.upper() == prod]) if 'PRODUCT' in df_enquiries_f.columns else 0
-        prod_sales_data.append({"PRODUCT": prod, "ENQUIRIES": p_enq})
+        df_prod = df_enquiries_f[df_enquiries_f['PRODUCT'].astype(str).str.strip().str.upper() == prod] if 'PRODUCT' in df_enquiries_f.columns else pd.DataFrame()
+        p_enq = len(df_prod)
+        p_won = len(df_prod[df_prod['ENQUIRY STATUS'].astype(str).str.strip().str.upper() == 'WON']) if not df_prod.empty and 'ENQUIRY STATUS' in df_prod.columns else 0
+        p_lost = len(df_prod[df_prod['ENQUIRY STATUS'].astype(str).str.strip().str.upper() == 'LOST']) if not df_prod.empty and 'ENQUIRY STATUS' in df_prod.columns else 0
+        prod_sales_data.append({
+            "PRODUCT": prod,
+            "ENQUIRIES": p_enq,
+            "WON": p_won,
+            "LOST": p_lost
+        })
     st.dataframe(pd.DataFrame(prod_sales_data), width="stretch", hide_index=True)
 
 with col_s2:
