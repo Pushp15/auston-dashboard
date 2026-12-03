@@ -242,7 +242,6 @@ with col_s1:
     sales_eng_data = []
     for eng in (engineers_sorted if engineers_sorted else ["NO ENGINEERS FOUND"]):
         df_eng = df_enquiries_f[df_enquiries_f['ENGINEER'].astype(str).str.strip().str.upper() == eng] if 'ENGINEER' in df_enquiries_f.columns else pd.DataFrame()
-        e_enq = len(df_eng)
         if not df_eng.empty and 'PRODUCT' in df_eng.columns:
             prod_list = sorted({
                 str(p).strip().upper()
@@ -263,7 +262,6 @@ with col_s1:
         sales_eng_data.append({
             "ENGINEER": eng,
             "PRODUCTS": e_products,
-            "ENQUIRIES LOGGED": e_enq,
             "EXPECTED ORDER / QUOTATION STATUS": f"Exp: {e_exp} / Quotes: {e_quotes}"
         })
     st.dataframe(pd.DataFrame(sales_eng_data), width="stretch", hide_index=True)
