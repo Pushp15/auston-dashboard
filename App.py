@@ -242,13 +242,33 @@ else:
 
 st.markdown("---")
 
+def get_status_series(df: pd.DataFrame) -> pd.Series:
+    """Return normalized uppercase status values from STATUS (or ENQUIRY STATUS fallback)."""
+    if df.empty:
+        return pd.Series(dtype="object")
+    col = "STATUS" if "STATUS" in df.columns else ("ENQUIRY STATUS" if "ENQUIRY STATUS" in df.columns else None)
+    if not col:
+        return pd.Series([""] * len(df), index=df.index)
+    return df[col].fillna("").astype(str).str.strip().str.upper()
+
+
 # SALES KPIS
 kpi1, kpi2, kpi3, kpi4, kpi5 = st.columns(5)
 
+has_status_col = any(c in df_enquiries_f.columns for c in ["STATUS", "ENQUIRY STATUS"])
+statuses_all = get_status_series(df_enquiries_f)
+
 tot_enq = len(df_enquiries_f) if not df_enquiries_f.empty else 0
-open_enq = len(df_enquiries_f[~df_enquiries_f['ENQUIRY STATUS'].astype(str).str.upper().isin(['WON', 'LOST'])]) if not df_enquiries_f.empty and 'ENQUIRY STATUS' in df_enquiries_f.columns else 0
-quotes_sent = len(df_enquiries_f[df_enquiries_f['QUOTATION STATUS'].astype(str).str.upper().isin(['SUBMITTED', 'ACCEPTED', 'REVISED'])]) if not df_enquiries_f.empty and 'QUOTATION STATUS' in df_enquiries_f.columns else 0
-exp_orders = len(df_enquiries_f[df_enquiries_f['EXPECTED ORDER'].astype(str).str.upper() == 'YES']) if not df_enquiries_f.empty and 'EXPECTED ORDER' in df_enquiries_f.columns else 0
+open_enq = int((~statuses_all.isin(["", "NONE", "NAN", "WON", "LOST"])).sum()) if not df_enquiries_f.empty and has_status_col else 0
+if not df_enquiries_f.empty and "QUOTATION STATUS" in df_enquiries_f.columns:
+    quotes_sent = len(df_enquiries_f[df_enquiries_f["QUOTATION STATUS"].astype(str).str.strip().str.upper().isin(["SUBMITTED", "ACCEPTED", "REVISED"])])
+else:
+    quotes_sent = int(statuses_all.isin(["QUOTATION", "QUOTATION / EXPECTED ORDER", "QUOTATION/EXPECTED ORDER", "QUOTED"]).sum()) if not df_enquiries_f.empty and has_status_col else 0
+
+if not df_enquiries_f.empty and "EXPECTED ORDER" in df_enquiries_f.columns:
+    exp_orders = len(df_enquiries_f[df_enquiries_f["EXPECTED ORDER"].astype(str).str.strip().str.upper() == "YES"])
+else:
+    exp_orders = int(statuses_all.isin(["EXPECTED ORDER", "QUOTATION / EXPECTED ORDER", "QUOTATION/EXPECTED ORDER"]).sum()) if not df_enquiries_f.empty and has_status_col else 0
 
 today = pd.to_datetime(datetime.now().date())
 overdue_fu = len(df_enquiries_f[df_enquiries_f['NEXT FOLLOW-UP'] < today]) if not df_enquiries_f.empty and 'NEXT FOLLOW-UP' in df_enquiries_f.columns else 0
@@ -277,14 +297,24 @@ with col_s1:
             prod_entries = []
             for p in prod_list:
                 df_eng_prod = df_eng[df_eng['PRODUCT'].astype(str).str.strip().str.upper() == p]
-                ep_won = len(df_eng_prod[df_eng_prod['ENQUIRY STATUS'].astype(str).str.strip().str.upper() == 'WON']) if 'ENQUIRY STATUS' in df_eng_prod.columns else 0
-                ep_lost = len(df_eng_prod[df_eng_prod['ENQUIRY STATUS'].astype(str).str.strip().str.upper() == 'LOST']) if 'ENQUIRY STATUS' in df_eng_prod.columns else 0
+                ep_statuses = get_status_series(df_eng_prod)
+                ep_won = int((ep_statuses == 'WON').sum())
+                ep_lost = int((ep_statuses == 'LOST').sum())
                 prod_entries.append(f"{p} (Won: {ep_won}, Lost: {ep_lost})")
             e_products = ", ".join(prod_entries) if prod_entries else "-"
         else:
             e_products = "-"
-        e_exp = len(df_eng[df_eng['EXPECTED ORDER'].astype(str).str.strip().str.upper() == 'YES']) if not df_eng.empty and 'EXPECTED ORDER' in df_eng.columns else 0
-        e_quotes = len(df_eng[df_eng['QUOTATION STATUS'].astype(str).str.strip().str.upper().isin(['SUBMITTED', 'ACCEPTED', 'REVISED'])]) if not df_eng.empty and 'QUOTATION STATUS' in df_eng.columns else 0
+        eng_statuses = get_status_series(df_eng)
+        if not df_eng.empty and 'EXPECTED ORDER' in df_eng.columns:
+            e_exp = len(df_eng[df_eng['EXPECTED ORDER'].astype(str).str.strip().str.upper() == 'YES'])
+        else:
+            e_exp = int(eng_statuses.isin(['EXPECTED ORDER', 'QUOTATION / EXPECTED ORDER', 'QUOTATION/EXPECTED ORDER']).sum()) if not df_eng.empty else 0
+
+        if not df_eng.empty and 'QUOTATION STATUS' in df_eng.columns:
+            e_quotes = len(df_eng[df_eng['QUOTATION STATUS'].astype(str).str.strip().str.upper().isin(['SUBMITTED', 'ACCEPTED', 'REVISED'])])
+        else:
+            e_quotes = int(eng_statuses.isin(['QUOTATION', 'QUOTATION / EXPECTED ORDER', 'QUOTATION/EXPECTED ORDER', 'QUOTED']).sum()) if not df_eng.empty else 0
+
         sales_eng_data.append({
             "ENGINEER": eng,
             "PRODUCTS": e_products,
@@ -306,8 +336,9 @@ with col_s1:
         if eng_list:
             for eng in eng_list:
                 df_prod_eng = df_prod[df_prod['ENGINEER'].astype(str).str.strip().str.upper() == eng]
-                p_won = len(df_prod_eng[df_prod_eng['ENQUIRY STATUS'].astype(str).str.strip().str.upper() == 'WON']) if 'ENQUIRY STATUS' in df_prod_eng.columns else 0
-                p_lost = len(df_prod_eng[df_prod_eng['ENQUIRY STATUS'].astype(str).str.strip().str.upper() == 'LOST']) if 'ENQUIRY STATUS' in df_prod_eng.columns else 0
+                pe_statuses = get_status_series(df_prod_eng)
+                p_won = int((pe_statuses == 'WON').sum())
+                p_lost = int((pe_statuses == 'LOST').sum())
                 prod_sales_data.append({
                     "PRODUCT": prod,
                     "ENGINEER": eng,
@@ -315,8 +346,9 @@ with col_s1:
                     "LOST": p_lost
                 })
         else:
-            p_won = len(df_prod[df_prod['ENQUIRY STATUS'].astype(str).str.strip().str.upper() == 'WON']) if 'ENQUIRY STATUS' in df_prod.columns else 0
-            p_lost = len(df_prod[df_prod['ENQUIRY STATUS'].astype(str).str.strip().str.upper() == 'LOST']) if 'ENQUIRY STATUS' in df_prod.columns else 0
+            p_statuses = get_status_series(df_prod)
+            p_won = int((p_statuses == 'WON').sum())
+            p_lost = int((p_statuses == 'LOST').sum())
             prod_sales_data.append({
                 "PRODUCT": prod,
                 "ENGINEER": "-",
@@ -331,8 +363,8 @@ with col_s2:
     st.subheader("📊 SALES UPDATE")
     stages = ["NEW", "DISCUSSION", "QUOTATION / EXPECTED ORDER", "WON", "LOST"]
     p_counts = {stage: 0 for stage in stages}
-    if 'ENQUIRY STATUS' in df_enquiries_f.columns and not df_enquiries_f.empty:
-        counts = df_enquiries_f['ENQUIRY STATUS'].astype(str).str.strip().str.upper().value_counts()
+    if has_status_col and not df_enquiries_f.empty:
+        counts = statuses_all.value_counts()
         p_counts["NEW"] = int(counts.get("NEW", 0))
         p_counts["DISCUSSION"] = int(counts.get("DISCUSSION", 0))
         p_counts["QUOTATION / EXPECTED ORDER"] = int(
@@ -368,7 +400,8 @@ if not df_enquiries_f.empty:
         df_display = df_display.rename(columns={"PO STATUS": "PO-STATUS"})
 
     def derive_po_status(row):
-        enq_status = str(row.get("ENQUIRY STATUS", "") or "").strip().upper()
+        raw_status = row.get("STATUS") if "STATUS" in df_display.columns else row.get("ENQUIRY STATUS")
+        enq_status = str(raw_status or "").strip().upper()
         if enq_status in ["", "NONE", "NAN"]:
             return None
         return "RECEIVED" if enq_status == "WON" else "PENDING"
@@ -382,7 +415,7 @@ if not df_enquiries_f.empty:
         )
     else:
         po_values = df_display.apply(derive_po_status, axis=1)
-        insert_after = next((c for c in ["EXPECTED ORDER", "QUOTATION STATUS", "ENQUIRY STATUS"] if c in df_display.columns), None)
+        insert_after = next((c for c in ["EXPECTED ORDER", "QUOTATION STATUS", "STATUS", "ENQUIRY STATUS"] if c in df_display.columns), None)
         insert_idx = df_display.columns.get_loc(insert_after) + 1 if insert_after else len(df_display.columns)
         df_display.insert(insert_idx, "PO-STATUS", po_values)
 
