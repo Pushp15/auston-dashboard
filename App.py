@@ -275,13 +275,42 @@ def get_outcome_counts(df: pd.DataFrame, outcome_col: str) -> pd.Series:
     return pd.Series(values, index=df.index, dtype="int64")
 
 
+def get_expected_order_counts(df: pd.DataFrame) -> pd.Series:
+    """Compute per-row EXPECTED ORDER numeric counts from sheet column with STATUS fallback."""
+    if df.empty:
+        return pd.Series(dtype="int64")
+
+    status_series = get_status_series(df)
+    expected_statuses = ["EXPECTED ORDER", "QUOTATION / EXPECTED ORDER", "QUOTATION/EXPECTED ORDER"]
+    if "EXPECTED ORDER" not in df.columns:
+        return status_series.isin(expected_statuses).astype(int)
+
+    values = []
+    for idx, val in df["EXPECTED ORDER"].items():
+        if pd.isna(val) or str(val).strip().upper() in ["", "NONE", "NAN"]:
+            values.append(1 if status_series.loc[idx] in expected_statuses else 0)
+            continue
+        text = str(val).strip().upper()
+        try:
+            values.append(max(0, int(float(text))))
+        except ValueError:
+            if text in ["YES", "Y", "TRUE"]:
+                values.append(1)
+            elif text in ["NO", "N", "FALSE", "-"]:
+                values.append(0)
+            else:
+                values.append(1 if status_series.loc[idx] in expected_statuses else 0)
+    return pd.Series(values, index=df.index, dtype="int64")
+
+
 # SALES KPIS
-kpi1, kpi2, kpi3, kpi4, kpi5 = st.columns(5)
+kpi1, kpi2, kpi3, kpi4 = st.columns(4)
 
 has_status_col = any(c in df_enquiries_f.columns for c in ["STATUS", "ENQUIRY STATUS"])
 statuses_all = get_status_series(df_enquiries_f)
 won_all = get_outcome_counts(df_enquiries_f, "WON")
 lost_all = get_outcome_counts(df_enquiries_f, "LOST")
+exp_all = get_expected_order_counts(df_enquiries_f)
 
 tot_enq = len(df_enquiries_f) if not df_enquiries_f.empty else 0
 if not df_enquiries_f.empty and (has_status_col or "WON" in df_enquiries_f.columns or "LOST" in df_enquiries_f.columns):
@@ -290,24 +319,16 @@ if not df_enquiries_f.empty and (has_status_col or "WON" in df_enquiries_f.colum
     open_enq = int((has_any_info & (~is_closed)).sum())
 else:
     open_enq = 0
-if not df_enquiries_f.empty and "QUOTATION STATUS" in df_enquiries_f.columns:
-    quotes_sent = len(df_enquiries_f[df_enquiries_f["QUOTATION STATUS"].astype(str).str.strip().str.upper().isin(["SUBMITTED", "ACCEPTED", "REVISED"])])
-else:
-    quotes_sent = int(statuses_all.isin(["QUOTATION", "QUOTATION / EXPECTED ORDER", "QUOTATION/EXPECTED ORDER", "QUOTED"]).sum()) if not df_enquiries_f.empty and has_status_col else 0
 
-if not df_enquiries_f.empty and "EXPECTED ORDER" in df_enquiries_f.columns:
-    exp_orders = len(df_enquiries_f[df_enquiries_f["EXPECTED ORDER"].astype(str).str.strip().str.upper() == "YES"])
-else:
-    exp_orders = int(statuses_all.isin(["EXPECTED ORDER", "QUOTATION / EXPECTED ORDER", "QUOTATION/EXPECTED ORDER"]).sum()) if not df_enquiries_f.empty and has_status_col else 0
+exp_orders = int(exp_all.sum()) if not df_enquiries_f.empty else 0
 
 today = pd.to_datetime(datetime.now().date())
 overdue_fu = len(df_enquiries_f[df_enquiries_f['NEXT FOLLOW-UP'] < today]) if not df_enquiries_f.empty and 'NEXT FOLLOW-UP' in df_enquiries_f.columns else 0
 
 kpi1.metric("TOTAL ENQUIRIES", tot_enq)
 kpi2.metric("OPEN ENQUIRIES", open_enq)
-kpi3.metric("QUOTES SENT", quotes_sent)
-kpi4.metric("EXP. ORDERS", exp_orders)
-kpi5.metric("OVERDUE FOLLOW-UPS", overdue_fu)
+kpi3.metric("EXP. ORDERS", exp_orders)
+kpi4.metric("OVERDUE FOLLOW-UPS", overdue_fu)
 
 st.markdown("---")
 
@@ -320,20 +341,12 @@ with col_s1:
         df_eng = df_enquiries_f[df_enquiries_f['ENGINEER'].astype(str).str.strip().str.upper() == eng] if 'ENGINEER' in df_enquiries_f.columns else pd.DataFrame()
         eng_statuses = get_status_series(df_eng)
         e_discussion = int((eng_statuses == 'DISCUSSION').sum()) if not df_eng.empty else 0
-        if not df_eng.empty and 'EXPECTED ORDER' in df_eng.columns:
-            e_exp = len(df_eng[df_eng['EXPECTED ORDER'].astype(str).str.strip().str.upper() == 'YES'])
-        else:
-            e_exp = int(eng_statuses.isin(['EXPECTED ORDER', 'QUOTATION / EXPECTED ORDER', 'QUOTATION/EXPECTED ORDER']).sum()) if not df_eng.empty else 0
-
-        if not df_eng.empty and 'QUOTATION STATUS' in df_eng.columns:
-            e_quotes = len(df_eng[df_eng['QUOTATION STATUS'].astype(str).str.strip().str.upper().isin(['SUBMITTED', 'ACCEPTED', 'REVISED'])])
-        else:
-            e_quotes = int(eng_statuses.isin(['QUOTATION', 'QUOTATION / EXPECTED ORDER', 'QUOTATION/EXPECTED ORDER', 'QUOTED']).sum()) if not df_eng.empty else 0
+        e_exp = int(get_expected_order_counts(df_eng).sum()) if not df_eng.empty else 0
 
         sales_eng_data.append({
             "ENGINEER": eng,
             "DISCUSSION": e_discussion,
-            "EXPECTED ORDER / QUOTATION STATUS": f"Exp: {e_exp} / Quotes: {e_quotes}"
+            "EXPECTED ORDER": e_exp
         })
     st.dataframe(pd.DataFrame(sales_eng_data), width="stretch", hide_index=True)
 
@@ -434,7 +447,7 @@ if not df_enquiries_f.empty:
         if pd.api.types.is_datetime64_any_dtype(df_display[col]):
             df_display[col] = df_display[col].dt.date.where(df_display[col].notna(), None)
             date_column_config[col] = st.column_config.DateColumn(col, format="DD-MMM-YYYY")
-        elif col in ["WON", "LOST"] and pd.api.types.is_float_dtype(df_display[col]):
+        elif col in ["WON", "LOST", "EXPECTED ORDER"] and pd.api.types.is_float_dtype(df_display[col]):
             non_null = df_display[col].dropna()
             if non_null.empty or (non_null % 1 == 0).all():
                 df_display[col] = df_display[col].astype("Int64")
