@@ -369,17 +369,18 @@ with col_s1:
 
 with col_s2:
     st.subheader("📊 SALES UPDATE")
-    stages = ["NEW", "DISCUSSION", "QUOTATION / EXPECTED ORDER", "WON", "LOST"]
+    stages = ["NEW", "DISCUSSION", "QTN/EO", "WON", "LOST"]
     p_counts = {stage: 0 for stage in stages}
     if not df_enquiries_f.empty:
         counts = statuses_all.value_counts() if has_status_col else pd.Series(dtype="int64")
         p_counts["NEW"] = int(counts.get("NEW", 0))
         p_counts["DISCUSSION"] = int(counts.get("DISCUSSION", 0))
-        p_counts["QUOTATION / EXPECTED ORDER"] = int(
+        p_counts["QTN/EO"] = int(
             counts.get("QUOTATION", 0)
             + counts.get("EXPECTED ORDER", 0)
             + counts.get("QUOTATION / EXPECTED ORDER", 0)
             + counts.get("QUOTATION/EXPECTED ORDER", 0)
+            + counts.get("QTN/EO", 0)
         )
         p_counts["WON"] = int(won_all.sum())
         p_counts["LOST"] = int(lost_all.sum())
@@ -393,8 +394,7 @@ with col_s2:
             title=None,
             labelAngle=0,
             labelOverlap=False,
-            labelLimit=250,
-            labelExpr="datum.value == 'QUOTATION / EXPECTED ORDER' ? ['QUOTATION /', 'EXPECTED ORDER'] : datum.value"
+            labelLimit=200
         )
     )
     y_enc = alt.Y(
@@ -414,6 +414,7 @@ with col_s2:
     )
     chart = (bars + labels).properties(height=360)
     st.altair_chart(chart, width="stretch")
+    st.caption("QTN/EO: QUOTATION / EXPECTED ORDER")
 
 st.markdown("---")
 
