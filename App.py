@@ -423,7 +423,7 @@ if not df_enquiries_f.empty:
     df_display = df_enquiries_f.copy()
 
     # Remove unwanted columns from tracker view
-    cols_to_drop = [c for c in ["CONTACT", "ENQUIRY DETAILS"] if c in df_display.columns]
+    cols_to_drop = [c for c in ["CONTACT", "ENQUIRY DETAILS", "PRODUCT"] if c in df_display.columns]
     if cols_to_drop:
         df_display = df_display.drop(columns=cols_to_drop)
 
